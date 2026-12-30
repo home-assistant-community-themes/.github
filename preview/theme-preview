@@ -71,10 +71,14 @@ def snapshot():
 def apply_theme():
     token = get_token()  # signing in each time avoids an expired token in a long session
     call("/api/services/frontend/reload_themes", {}, token)
-    names = [line.split(":")[0].strip("\"'") for p in sorted(themes.glob("*.yaml"))
+    files = sorted(themes.glob("*.yaml"))
+    names = [line.split(":")[0].strip("\"'") for p in files
              for line in p.read_text().splitlines() if line[:1] not in ("", " ", "#", "-")]
-    call("/api/services/frontend/set_theme", {"name": names[0], "name_dark": names[0]}, token)
-    print(f"Theme '{names[0]}' loaded at http://localhost:8123 (sign in with dev / dev)", flush=True)
+    # A file can hold helper themes too, so prefer the theme named after its file.
+    stems = {p.stem.lower() for p in files}
+    name = next((n for n in names if n.lower() in stems), names[0])
+    call("/api/services/frontend/set_theme", {"name": name, "name_dark": name}, token)
+    print(f"Theme '{name}' loaded at http://localhost:8123 (sign in with dev / dev)", flush=True)
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # "docker compose stop"
