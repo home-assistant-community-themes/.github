@@ -1,0 +1,30 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check out a theme to test the shared rules against
+        uses: actions/checkout@v7
+        with:
+          repository: home-assistant-community-themes/template
+          path: .theme
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - run: python -m pip install -r lint/requirements.txt -r lint/requirements-ci.txt
+      - name: Check the workflows
+        run: actionlint
+      - name: Check the shared rules load and pass on the template theme
+        run: yamllint -c lint/yamllint.yaml lint .theme/themes

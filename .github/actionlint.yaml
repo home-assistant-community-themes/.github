@@ -1,0 +1,6 @@
+---
+# actionlint does not know these documented job context properties yet.
+paths:
+  .github/workflows/lint.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined'
