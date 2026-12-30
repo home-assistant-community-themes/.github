@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installs theme-lint and theme-preview in a Home Assistant container.
+set -e
+here=$(dirname "$(realpath "$0")")
+pip install --quiet --root-user-action ignore -r "$here/../lint/requirements.txt"
+ln -sf "$here/theme-lint" "$here/theme-preview" /usr/local/bin/

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Run Home Assistant with this repository's theme loaded, and reload it on every save."""
+import asyncio, json, os, shutil, signal, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+import aiohttp  # part of the Home Assistant image
+
+URL = "http://127.0.0.1:8123"
+check = "--check" in sys.argv[1:]  # for CI: exit once the theme has loaded, or fail
+themes = Path.cwd() / "themes"
+if not themes.is_dir():
+    sys.exit("Run this from a theme repository: there is no themes/ folder here.")
+config = Path(os.environ.get("THEME_PREVIEW_CONFIG", "/tmp/theme-preview"))
+shutil.copytree(Path(__file__).resolve().parent / "config", config, dirs_exist_ok=True)
+try:
+    urllib.request.urlopen(URL, timeout=3)
+    sys.exit("Something is already running on port 8123, probably an earlier theme-preview.")
+except OSError:
+    pass
+link = config / "themes"
+link.unlink(missing_ok=True)
+link.symlink_to(themes)
+
+
+def call(path, body=None, token=None, form=False):
+    data, headers = None, {}
+    if body is not None:
+        data = (urllib.parse.urlencode(body) if form else json.dumps(body)).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    with urllib.request.urlopen(urllib.request.Request(URL + path, data, headers), timeout=30) as r:
+        return json.loads(r.read() or "null")
+
+
+def get_token():
+    """Create the dev/dev account on the first run, then sign in."""
+    client = {"client_id": URL + "/"}
+    try:
+        first_run = not call("/api/onboarding")[0]["done"]
+    except urllib.error.HTTPError:  # the endpoint is removed once onboarding is finished
+        first_run = False
+    if first_run:
+        code = call("/api/onboarding/users", {**client, "name": "Dev", "username": "dev", "password": "dev",
+                                              "language": "en"})["auth_code"]
+    else:
+        flow = call("/auth/login_flow", {**client, "handler": ["homeassistant", None], "redirect_uri": URL})
+        code = call(f"/auth/login_flow/{flow['flow_id']}", {**client, "username": "dev", "password": "dev"})["result"]
+    token = call("/auth/token", {**client, "grant_type": "authorization_code", "code": code}, form=True)["access_token"]
+    if first_run:
+        call("/api/onboarding/core_config", {}, token)
+        call("/api/onboarding/analytics", {}, token)
+        call("/api/onboarding/integration", {**client, "redirect_uri": URL}, token)
+    return token
+
+
+async def confirm_http(token):
+    """Accept the http: settings, which Home Assistant otherwise reverts after five minutes."""
+    async with aiohttp.ClientSession() as session, session.ws_connect(URL + "/api/websocket") as ws:
+        await ws.receive_json()
+        await ws.send_json({"type": "auth", "access_token": token})
+        await ws.receive_json()
+        await ws.send_json({"id": 1, "type": "http/config/promote"})
+        await ws.receive_json()  # fails harmlessly when there is nothing left to confirm
+
+
+def snapshot():
+    return {p: p.stat().st_mtime_ns for p in themes.glob("*.yaml")}
+
+
+def apply_theme():
+    token = get_token()  # signing in each time avoids an expired token in a long session
+    call("/api/services/frontend/reload_themes", {}, token)
+    names = [line.split(":")[0].strip("\"'") for p in sorted(themes.glob("*.yaml"))
+             for line in p.read_text().splitlines() if line[:1] not in ("", " ", "#", "-")]
+    call("/api/services/frontend/set_theme", {"name": names[0], "name_dark": names[0]}, token)
+    print(f"Theme '{names[0]}' loaded at http://localhost:8123 (sign in with dev / dev)", flush=True)
+
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # "docker compose stop"
+hass = subprocess.Popen([sys.executable, "-m", "homeassistant", "--config", str(config)])
+try:
+    while hass.poll() is None:
+        try:
+            call("/manifest.json")
+            break
+        except (OSError, ValueError):
+            time.sleep(0.5)
+    asyncio.run(confirm_http(get_token()))
+    seen = None
+    while hass.poll() is None:
+        now = snapshot()
+        if now != seen:
+            seen = now
+            try:
+                apply_theme()
+                if check:
+                    sys.exit()
+            except (OSError, KeyError, IndexError) as err:
+                print(f"Theme not applied, check the YAML: {err!r}", flush=True)
+                if check:
+                    sys.exit(1)
+        time.sleep(1)
+except KeyboardInterrupt:
+    pass
+finally:
+    hass.terminate()
+    hass.wait()
+if check:
+    sys.exit("Home Assistant stopped before the theme loaded.")

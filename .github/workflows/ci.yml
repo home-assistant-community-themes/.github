@@ -27,4 +27,21 @@ jobs:
       - name: Check the workflows
         run: actionlint
       - name: Check the shared rules load and pass on the template theme
-        run: yamllint -c lint/yamllint.yaml lint .theme/themes
+        run: yamllint -c lint/yamllint.yaml lint preview .theme/themes
+
+  preview:
+    name: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check out a theme to preview
+        uses: actions/checkout@v7
+        with:
+          repository: home-assistant-community-themes/template
+          path: .theme
+      - name: Check Home Assistant starts with the theme
+        run: >-
+          docker run --rm --init --entrypoint sh
+          -v "$PWD:/opt/theme-dev" -v "$PWD/.theme:/theme" -w /theme
+          homeassistant/home-assistant:stable
+          -ec "/opt/theme-dev/preview/setup; theme-lint; theme-preview --check"

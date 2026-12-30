@@ -1,0 +1,4 @@
+#!/bin/sh
+# The same rules and yamllint version as the pull request check.
+shared=$(dirname "$(dirname "$(realpath "$0")")")
+exec yamllint -c "$shared/lint/yamllint.yaml" "${@:-themes}"
