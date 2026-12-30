@@ -1,0 +1,27 @@
+---
+homeassistant:
+  name: Theme preview
+  time_zone: UTC
+
+config:
+demo:
+history:
+logbook:
+
+frontend:
+  themes: !include_dir_merge_named themes
+
+# Codespaces reaches Home Assistant through a proxy on localhost.
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - "::1"
+
+lovelace:
+  dashboards:
+    theme-check:
+      mode: yaml
+      filename: theme-check.yaml
+      title: Theme check
+      icon: mdi:palette

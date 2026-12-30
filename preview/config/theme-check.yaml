@@ -1,0 +1,49 @@
+---
+views:
+  - title: Theme check
+    cards:
+      - type: entities
+        title: Controls
+        state_color: true
+        entities:
+          - switch.decorative_lights
+          - switch.ac
+          - light.bed_light
+          - light.ceiling_lights
+          - cover.kitchen_window
+          - lock.front_door
+      - type: entities
+        title: Form fields
+        entities:
+          - text.text
+          - select.speed
+          - number.volume
+          - date.date
+          - time.time
+      - type: thermostat
+        entity: climate.hvac
+      - type: weather-forecast
+        entity: weather.demo_weather_south
+        forecast_type: daily
+      - type: alarm-panel
+        entity: alarm_control_panel.security
+      - type: glance
+        title: Glance
+        entities:
+          - binary_sensor.movement_backyard
+          - sensor.outside_temperature
+          - sensor.outside_humidity
+          - light.kitchen_lights
+      - type: gauge
+        entity: sensor.outside_humidity
+        severity:
+          green: 0
+          yellow: 60
+          red: 80
+      - type: history-graph
+        entities:
+          - sensor.outside_temperature
+      - type: markdown
+        content: |
+          ## Markdown
+          Text, a [link](https://www.home-assistant.io) and `code`.
